@@ -1,234 +1,207 @@
 from vex import *
+import math
 
 brain = Brain()
 controller_1 = Controller(PRIMARY)
 
-# ==============================================================================
-# 1. HARDWARE & PORT CONFIGURATION (Edit here to remap ports or motor directions)
-# ==============================================================================
-PORTS = {
-    # 4-Motor Drivetrain: (Port, GearSetting, Reverse)
-    # L3 (Port 19) and R3 (Port 20) removed since they are disconnected
-    "LEFT_DRIVE": [
-        (Ports.PORT3, GearSetting.RATIO_6_1, True),   # L1
-        (Ports.PORT4, GearSetting.RATIO_6_1, True),   # L2
-    ],
-    "RIGHT_DRIVE": [
-        (Ports.PORT2, GearSetting.RATIO_6_1, False),  # R1
-        (Ports.PORT1, GearSetting.RATIO_6_1, False),  # R2
-    ],
+### PORT CONFIGURATION (Change port numbers here to remap)
+# LEFT MOTORS (L3 disconnected)
+L1 = Ports.PORT3
+L2 = Ports.PORT4
 
-    # Vertical Rope Lift Motors
-    "LIFT_RIGHT": (Ports.PORT6,  GearSetting.RATIO_18_1, True),   # VMR
-    "LIFT_LEFT":  (Ports.PORT15, GearSetting.RATIO_18_1, False),  # VML
+# RIGHT MOTORS (R3 disconnected)
+R1 = Ports.PORT2
+R2 = Ports.PORT1
 
-    # Claw Pitch (vertical swing) & Roll (CW / CCW rotation)
-    "CLAW_PITCH": (Ports.PORT7,  GearSetting.RATIO_6_1,  True),   # CR
-    "CLAW_ROLL":  (Ports.PORT11, GearSetting.RATIO_36_1, False),  # CLC
+# VERTICAL LIFT MOTORS
+VMR = Ports.PORT6
+VML = Ports.PORT15
 
-    # Sensors & 3-Wire Pneumatics (Radio on Port 21 is handled automatically by VEXos)
-    "LIFT_ROTATION": (Ports.PORT8, False),
-    "CLAW_SOLENOID": brain.three_wire_port.a,
-}
+# CLAW MOTORS
+CR  = Ports.PORT7   # Claw pitch (vertical swing)
+CLC = Ports.PORT11  # Claw rotation (clockwise / counter-clockwise)
+flip =  Ports.PORT10
 
-# ==============================================================================
-# 2. DRIVE CURVE & MECHANISM TUNING
-# ==============================================================================
-DRIVE_TUNING = {
-    "DEADBAND": 5,               # Ignore stick drift below +/- 5%
-    "THROTTLE_CURVE": 0.65,      # 0.0 = linear, 1.0 = pure cubic (0.65 = soft center, full top speed)
-    "TURN_CURVE": 0.75,          # Higher = softer micro-steering around center
-    "TURN_SENSITIVITY": 0.75,    # Caps max turn rate (0.0 to 1.0) so tall lift stays stable
-    "INVERT_TURN_REVERSE": False # Set True if driver prefers car-style inverted reverse steering
-}
 
-SPEEDS = {
-    "LIFT_UP": 100,
-    "LIFT_DOWN": 100,
-    "CLAW_PITCH": 15,
-    "CLAW_ROLL": 25,
-    "CLAW_STEP_SPEED": 40,
-    "CLAW_STEP_DEG": 10,
-    "CLAW_MAX_DEG": 190,
-}
+# SENSORS & PNEUMATICS (Radio on Port 21 is handled automatically)
+ROTATIONSENSOR = Ports.PORT8
+CLAW_SOLENOID  = brain.three_wire_port.a
 
-# ==============================================================================
-# 3. CONTROLLER MAPPING (Edit here to remap any stick axis or button)
-# ==============================================================================
-CONTROLS = {
-    # Drivetrain
-    "THROTTLE_AXIS": controller_1.axis3,
-    "TURN_AXIS":     controller_1.axis1,
+### CONTROL MAPPING 
+AXIS_DRIVE     = controller_1.axis3
+AXIS_TURN      = controller_1.axis1
 
-    # Lift
-    "LIFT_UP":       controller_1.buttonUp,
-    "LIFT_DOWN":     controller_1.buttonDown,
+BTN_LIFT_UP    = controller_1.buttonUp
+BTN_LIFT_DOWN  = controller_1.buttonDown
 
-    # Claw Pitch (vertical swing)
-    "PITCH_UP":      controller_1.buttonX,
-    "PITCH_DOWN":    controller_1.buttonB,
+BTN_PITCH_UP   = controller_1.buttonX
+BTN_PITCH_DOWN = controller_1.buttonB
 
-    # Claw Roll (CW / CCW)
-    "ROLL_CW":       controller_1.buttonR1,
-    "ROLL_CCW":      controller_1.buttonL1,
-    "ROLL_STEP_CW":  controller_1.buttonA,
-    "ROLL_STEP_CCW": controller_1.buttonY,
-    "ROLL_RESET":    controller_1.buttonRight,
+BTN_CLAW_CW    = controller_1.buttonA
+BTN_CLAW_CCW   = controller_1.buttonY
+BTN_CLAW_RESET = controller_1.buttonRight
 
-    # Pneumatic Claw
-    "CLAW_OPEN":     controller_1.buttonL2,
-    "CLAW_CLOSE":    controller_1.buttonR2,
-}
+BTN_CLAW_OPEN  = controller_1.buttonL2
+BTN_CLAW_CLOSE = controller_1.buttonR2
 
-# ==============================================================================
-# DEVICE INITIALIZATION
-# ==============================================================================
-left_drive = MotorGroup(*[Motor(p, g, r) for p, g, r in PORTS["LEFT_DRIVE"]])
-right_drive = MotorGroup(*[Motor(p, g, r) for p, g, r in PORTS["RIGHT_DRIVE"]])
+BTN_FLIPPER = controller_1.buttonLeft
 
-lift_right = Motor(*PORTS["LIFT_RIGHT"])
-lift_left = Motor(*PORTS["LIFT_LEFT"])
-claw_pitch = Motor(*PORTS["CLAW_PITCH"])
-claw_roll = Motor(*PORTS["CLAW_ROLL"])
+### DEVICE SETUP
+Right1 = Motor(R1, GearSetting.RATIO_6_1, False)
+Right2 = Motor(R2, GearSetting.RATIO_6_1, False)
+Left1  = Motor(L1, GearSetting.RATIO_6_1, True)
+Left2  = Motor(L2, GearSetting.RATIO_6_1, True)
 
-lift_rotation = Rotation(*PORTS["LIFT_ROTATION"])
-claw_pneumatic = DigitalOut(PORTS["CLAW_SOLENOID"])
+LiftR  = Motor(VMR, GearSetting.RATIO_18_1, True)
+LiftL  = Motor(VML, GearSetting.RATIO_18_1, False)
+ClawR  = Motor(CR,  GearSetting.RATIO_6_1,  True)
+ClawC  = Motor(CLC, GearSetting.RATIO_36_1, False)
+flipper  = Motor(flip, GearSetting.RATIO_6_1, False)
 
-for m in (lift_right, lift_left, claw_pitch, claw_roll):
-    m.set_stopping(HOLD)
+Rotationsensor = Rotation(ROTATIONSENSOR, False)
+clawP = DigitalOut(CLAW_SOLENOID)
 
-left_drive.set_stopping(COAST)
-right_drive.set_stopping(COAST)
+wait(200, MSEC)
 
-# ==============================================================================
-# HELPER FUNCTIONS
-# ==============================================================================
-_prev_button_states = {}
+### VARIABLE DECLARATION
+DEADBAND         = 5     # Ignore stick drift below +/- 5%
+DRIVE_CURVE      = 1.0  # 0.0 = linear, 1.0 = pure cubic (softer near center)
+TURN_CURVE       = 0.75  # Higher = finer low-speed steering control
+TURN_SENSITIVITY = 0.75  # Caps max turn speed (0.0 to 1.0)
 
-def just_pressed(button):
-    """Returns True only on the initial frame a button is pressed."""
-    current = button.pressing()
-    previous = _prev_button_states.get(button, False)
-    _prev_button_states[button] = current
-    return current and not previous
+LIFT_SPEED       = 100
+PITCH_SPEED      = 15
+CLAW_ROLL_SPEED  = 35
+CLAW_MAX_DEG     = 180
+FLIPPER_SPEED    = 20
 
-def shape_stick(raw_val, deadband, curve_blend, scale=1.0):
-    """Applies deadband rescaling and a linear-cubic blend for fine low-speed control."""
-    if abs(raw_val) < deadband:
+clawdegrees      = 0
+claw_state       = "STOP"
+reset_was_pressed = False
+
+ClawR.set_stopping(HOLD)
+LiftR.set_stopping(HOLD)
+LiftL.set_stopping(HOLD)
+ClawC.set_stopping(HOLD)
+ClawC.set_position(0, DEGREES)
+
+### BEGIN DRIVE TRAIN CODE
+def apply_curve(raw_val, curve_amount):
+    if abs(raw_val) < DEADBAND:
         return 0.0
     sign = 1.0 if raw_val > 0 else -1.0
-    normalized = (abs(raw_val) - deadband) / (100.0 - deadband)
-    normalized = min(1.0, max(0.0, normalized))
-    shaped = curve_blend * (normalized ** 3) + (1.0 - curve_blend) * normalized
-    return sign * shaped * 100.0 * scale
+    scaled = (abs(raw_val) - DEADBAND) / (100.0 - DEADBAND)
+    if scaled > 1.0:
+        scaled = 1.0
+    curved = curve_amount * (scaled ** 3) + (1.0 - curve_amount) * scaled
+    return sign * curved * 100.0
 
-# ==============================================================================
-# SUBSYSTEM CONTROLLERS
-# ==============================================================================
-def update_drivetrain():
-    throttle = shape_stick(
-        CONTROLS["THROTTLE_AXIS"].position(),
-        DRIVE_TUNING["DEADBAND"],
-        DRIVE_TUNING["THROTTLE_CURVE"],
-    )
-    turn = shape_stick(
-        CONTROLS["TURN_AXIS"].position(),
-        DRIVE_TUNING["DEADBAND"],
-        DRIVE_TUNING["TURN_CURVE"],
-        DRIVE_TUNING["TURN_SENSITIVITY"],
-    )
+def Drive():
+    Left1.spin(FORWARD)
+    Left2.spin(FORWARD)
+    Right1.spin(FORWARD)
+    Right2.spin(FORWARD)
 
-    if DRIVE_TUNING["INVERT_TURN_REVERSE"] and throttle < 0:
-        turn = -turn
+def velocitys(l, r):
+    Right1.set_velocity(r, PERCENT)
+    Right2.set_velocity(r, PERCENT)
+    Left1.set_velocity(l, PERCENT)
+    Left2.set_velocity(l, PERCENT)
 
-    left_power = throttle + turn
-    right_power = throttle - turn
+def newdrivetrainctl(l, r):
+    lstick = apply_curve(float(l), DRIVE_CURVE)
+    rstick = apply_curve(float(r), TURN_CURVE) * TURN_SENSITIVITY
 
-    # Proportionally scale down if combined power exceeds 100% so turning stays smooth
-    peak = max(abs(left_power), abs(right_power))
-    if peak > 100.0:
-        left_power = (left_power / peak) * 100.0
-        right_power = (right_power / peak) * 100.0
+    leftdrive  = lstick + rstick
+    rightdrive = lstick - rstick
 
-    if left_power == 0:
-        left_drive.stop()
+    # Scale both sides down proportionally if combined power exceeds 100%
+    max_power = max(abs(leftdrive), abs(rightdrive))
+    if max_power > 100.0:
+        leftdrive  = (leftdrive / max_power) * 100.0
+        rightdrive = (rightdrive / max_power) * 100.0
+
+    velocitys(leftdrive, rightdrive)
+    Drive()
+### END DRIVE TRAIN CODE
+
+### BEGIN MISC CONTROL CODE
+def limbctrl():
+    global clawdegrees, claw_state, reset_was_pressed
+
+    # Lift controls
+    if BTN_LIFT_UP.pressing():
+        LiftR.set_velocity(LIFT_SPEED, PERCENT)
+        LiftL.set_velocity(LIFT_SPEED, PERCENT)
+        LiftR.spin(FORWARD)
+        LiftL.spin(FORWARD)
+    elif BTN_LIFT_DOWN.pressing():
+        LiftR.set_velocity(LIFT_SPEED, PERCENT)
+        LiftL.set_velocity(LIFT_SPEED, PERCENT)
+        LiftR.spin(REVERSE)
+        LiftL.spin(REVERSE)
     else:
-        left_drive.spin(FORWARD, left_power, PERCENT)
+        LiftR.stop()
+        LiftL.stop()
 
-    if right_power == 0:
-        right_drive.stop()
+    # Claw pitch controls (vertical swing)
+    if BTN_PITCH_UP.pressing():
+        ClawR.set_velocity(PITCH_SPEED, PERCENT)
+        ClawR.spin(FORWARD)
+    elif BTN_PITCH_DOWN.pressing():
+        ClawR.set_velocity(PITCH_SPEED, PERCENT)
+        ClawR.spin(REVERSE)
     else:
-        right_drive.spin(FORWARD, right_power, PERCENT)
+        ClawR.stop()
 
-claw_target_deg = 0
+    # Pneumatic claw open/close controls
+    if BTN_CLAW_OPEN.pressing():
+        clawP.set(True)
+    elif BTN_CLAW_CLOSE.pressing():
+        clawP.set(False)
 
-def update_mechanisms():
-    global claw_target_deg
+    # Reset claw rotation 0 position on D-pad Right
+    reset_pressed = BTN_CLAW_RESET.pressing()
+    if reset_pressed and not reset_was_pressed:
+        ClawC.set_position(0, DEGREES)
+    reset_was_pressed = reset_pressed
 
-    # 1. Vertical Lift
-    if CONTROLS["LIFT_UP"].pressing():
-        lift_right.spin(FORWARD, SPEEDS["LIFT_UP"], PERCENT)
-        lift_left.spin(FORWARD, SPEEDS["LIFT_UP"], PERCENT)
-    elif CONTROLS["LIFT_DOWN"].pressing():
-        lift_right.spin(REVERSE, SPEEDS["LIFT_DOWN"], PERCENT)
-        lift_left.spin(REVERSE, SPEEDS["LIFT_DOWN"], PERCENT)
+    # Claw clockwise (A) and counter-clockwise (Y) bounded to +/- 180 degrees
+    clawdegrees = ClawC.position(DEGREES)
+
+    if BTN_CLAW_CW.pressing() and not BTN_CLAW_CCW.pressing() and clawdegrees < CLAW_MAX_DEG:
+        desired_state = "CW"
+    elif BTN_CLAW_CCW.pressing() and not BTN_CLAW_CW.pressing() and clawdegrees > -CLAW_MAX_DEG:
+        desired_state = "CCW"
     else:
-        lift_right.stop()
-        lift_left.stop()
+        desired_state = "STOP"
 
-    # 2. Claw Pitch (vertical swing)
-    if CONTROLS["PITCH_UP"].pressing():
-        claw_pitch.spin(FORWARD, SPEEDS["CLAW_PITCH"], PERCENT)
-    elif CONTROLS["PITCH_DOWN"].pressing():
-        claw_pitch.spin(REVERSE, SPEEDS["CLAW_PITCH"], PERCENT)
+    # Only send motor command when state changes so holding A or Y spins smoothly
+    if desired_state != claw_state:
+        claw_state = desired_state
+        if claw_state == "CW":
+            ClawC.set_velocity(CLAW_ROLL_SPEED, PERCENT)
+            ClawC.spin(FORWARD)
+        elif claw_state == "CCW":
+            ClawC.set_velocity(CLAW_ROLL_SPEED, PERCENT)
+            ClawC.spin(REVERSE)
+        else:
+            ClawC.stop()
+    if BTN_FLIPPER.pressing():
+        flipper.set_velocity(FLIPPER_SPEED, PERCENT)
+        flipper.spin(FORWARD)
     else:
-        claw_pitch.stop()
+        flipper.set_velocity(0, PERCENT)
+        flipper.stop()
 
-    # 3. Pneumatic Claw Actuation
-    if CONTROLS["CLAW_OPEN"].pressing():
-        claw_pneumatic.set(True)
-    elif CONTROLS["CLAW_CLOSE"].pressing():
-        claw_pneumatic.set(False)
 
-    # 4. Claw Roll (continuous hold OR non-blocking 10-degree steps)
-    if CONTROLS["ROLL_RESET"].pressing():
-        claw_target_deg = 0
-        claw_roll.set_position(0, DEGREES)
 
-    if CONTROLS["ROLL_CW"].pressing():
-        claw_roll.spin(FORWARD, SPEEDS["CLAW_ROLL"], PERCENT)
-        claw_target_deg = claw_roll.position(DEGREES)
-    elif CONTROLS["ROLL_CCW"].pressing():
-        claw_roll.spin(REVERSE, SPEEDS["CLAW_ROLL"], PERCENT)
-        claw_target_deg = claw_roll.position(DEGREES)
-    else:
-        if just_pressed(CONTROLS["ROLL_STEP_CW"]) and claw_target_deg < SPEEDS["CLAW_MAX_DEG"]:
-            claw_target_deg += SPEEDS["CLAW_STEP_DEG"]
-            claw_roll.spin_for(FORWARD, SPEEDS["CLAW_STEP_DEG"], DEGREES, SPEEDS["CLAW_STEP_SPEED"], PERCENT, wait=False)
-        elif just_pressed(CONTROLS["ROLL_STEP_CCW"]) and claw_target_deg > -SPEEDS["CLAW_MAX_DEG"]:
-            claw_target_deg -= SPEEDS["CLAW_STEP_DEG"]
-            claw_roll.spin_for(REVERSE, SPEEDS["CLAW_STEP_DEG"], DEGREES, SPEEDS["CLAW_STEP_SPEED"], PERCENT, wait=False)
-        elif not claw_roll.is_spinning():
-            claw_roll.stop()
+### END MISC CONTROL CODE
 
-# ==============================================================================
-# COMPETITION ENTRY POINTS
-# ==============================================================================
-def autonomous():
-    pass
-
-def driver_control():
-    tick = 0
+def when_started1():
     while True:
-        update_drivetrain()
-        update_mechanisms()
+        newdrivetrainctl(AXIS_DRIVE.position(), AXIS_TURN.position())
+        limbctrl()
+        wait(5, MSEC)
 
-        # Print lift rotation sensor angle every ~200ms so you can record min/max limits
-        if tick % 10 == 0:
-            brain.screen.set_cursor(1, 1)
-            brain.screen.print("Lift Sensor: {:7.1f} deg   ".format(lift_rotation.position(DEGREES)))
-        tick += 1
-
-        wait(20, MSEC)
-
-competition = Competition(driver_control, autonomous)
+when_started1()
